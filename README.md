@@ -12,6 +12,18 @@
 
 파일은 전부 같은 폴더에 둬야 함.
 
+### 아이폰 (홈 화면 앱)
+
+`mobile/` 폴더가 아이폰용 버전. 앱스토어 없이 나만 씀.
+
+1. 저장소 Settings → Pages → Branch `main` / `/ (root)` 선택하고 Save
+2. 아이폰 Safari로 https://betadecay0.github.io/todo-checklist/mobile/ 접속
+3. 공유 버튼 → **홈 화면에 추가**
+
+- 주소창 없이 앱처럼 열리고, 한 번 열면 오프라인에서도 됨
+- 내용은 폰 안(localStorage)에만 저장됨 → 가끔 `마크다운 복사`로 백업
+- 홈 화면 앱과 Safari는 저장 공간이 따로라서 내용이 서로 안 보임
+
 ## 사용법
 
 | 키 | 동작 |
@@ -34,4 +46,5 @@ style.css   스타일 (색은 :root 변수에서 바꾸면 됨)
 app.js      동작 (저장, 키 입력, 렌더링)
 server.py   로컬 저장 서버 (127.0.0.1에서만 접속됨)
 run.bat     Windows 실행 스크립트
+mobile/     아이폰 홈 화면 앱 버전 (manifest, 아이콘, 오프라인 캐시 포함)
 ```

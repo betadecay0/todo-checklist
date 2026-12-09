@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<!-- viewport-fit=cover: 노치/홈바 영역까지 화면을 채우고 safe-area 로 여백 처리 -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>체크리스트</title>
+
+<!-- 아이폰 홈 화면 앱 설정 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="체크리스트">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="toolbar">
+    <button class="btn" id="copyMd">마크다운 복사</button>
+    <button class="btn" id="hideDone">완료 숨기기</button>
+  </div>
+
+  <h1 class="title" id="title" contenteditable="true" spellcheck="false"></h1>
+  <div class="date">📅 <input type="date" id="date"><span class="progress" id="progress"></span></div>
+
+  <div id="sections"></div>
+  <button class="btn add-section" id="addSection">+ 섹션 추가</button>
+
+  <div class="help">
+    <b>줄바꿈(Return)</b> 다음 항목 추가 · 빈 항목에서 <b>지우기</b> 삭제 ·
+    <b>체크박스</b> 눌러 완료 · 내용은 이 폰에 자동 저장돼요 (가끔 <b>마크다운 복사</b>로 백업 추천)
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+<script>
+  // 오프라인에서도 열리도록 서비스워커 등록
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+</script>
+</body>
+</html>
