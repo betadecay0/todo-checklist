@@ -37,6 +37,14 @@ body {
 }
 .progress { color: var(--muted); font-size: 13px; margin-left: auto; }
 
+/* 페이지 (제목 + 날짜 + 섹션 한 묶음) */
+.page { margin-bottom: 44px; }
+.page + .page { border-top: 1px solid var(--line); padding-top: 28px; }
+.page-head { display: flex; align-items: center; gap: 8px; }
+.page-head .title { flex: 1; min-height: 1.4em; }
+.title:empty::before { content: "제목 입력"; color: var(--muted); font-weight: 400; }
+.page-head:hover .del-section { opacity: 1; }
+
 /* 섹션 */
 .section { margin-bottom: 30px; }
 .section-head { display: flex; align-items: center; gap: 8px; }
@@ -44,7 +52,7 @@ body {
   flex: 1; font-size: 18px; font-weight: 700; color: var(--title); margin: 0 0 10px;
   outline: none; min-height: 1.5em;
 }
-.section-title:empty::before { content: "섹션 제목 입력"; color: var(--muted); font-weight: 400; }
+.section-title:empty::before { content: "소제목 입력"; color: var(--muted); font-weight: 400; }
 .del-section { opacity: 0; transition: opacity .15s; flex: none; white-space: nowrap; margin-bottom: 10px; }
 .section-head:hover .del-section { opacity: 1; }
 

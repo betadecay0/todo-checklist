@@ -1,6 +1,6 @@
 // 오프라인 캐시 (네트워크 우선이라 온라인이면 수정한 파일이 바로 반영됨)
 // 캐시를 통째로 비우고 싶으면 VERSION 숫자를 올리면 됨
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE = "todo-checklist-" + VERSION;
 const FILES = [
   "./",

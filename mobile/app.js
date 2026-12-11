@@ -1,17 +1,29 @@
 const STORE_KEY = "todo-checklist-v1";
 
+// 오늘 날짜 (YYYY-MM-DD, 한국 시간 기준)
+function today() {
+  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+// 제목 + 날짜 + 항목들을 묶은 한 덩어리(페이지)
+function makePage(title) {
+  return { title: title || "", date: today(), sections: [{ title: "", items: [{ text: "", done: false }] }] };
+}
 // 처음 열었을 때 들어갈 기본 내용
-const DEFAULT_DATA = {
-  title: "할 일 목록",
-  date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
-  hideDone: false,
-  sections: [{ title: "", items: [{ text: "", done: false }] }]
-};
+function defaultData() {
+  return { hideDone: false, pages: [makePage("할 일 목록")] };
+}
+// 예전 형식({title, date, sections})으로 저장된 데이터는 페이지 1개짜리로 바꿔서 그대로 살림
+function normalize(d) {
+  if (!d || typeof d !== "object") return defaultData();
+  if (Array.isArray(d.pages)) return d;
+  return {
+    hideDone: !!d.hideDone,
+    pages: [{ title: d.title || "", date: d.date || "", sections: d.sections || [] }]
+  };
+}
 
-let data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-const $sections = document.getElementById("sections");
-const $title = document.getElementById("title");
-const $date = document.getElementById("date");
+let data = defaultData();
+const $pages = document.getElementById("pages");
 
 /* ---------- 저장 / 불러오기 ---------- */
 // 모바일(아이폰 홈 화면 앱) 버전: 서버 없이 폰 안 localStorage 에만 저장
@@ -30,12 +42,12 @@ async function load() {
     try {
       const res = await fetch("/api/data", { cache: "no-store" });
       if (res.ok) return await res.json();
-      if (res.status === 404) return loadLocal() || JSON.parse(JSON.stringify(DEFAULT_DATA));
+      if (res.status === 404) return normalize(loadLocal());
     } catch (e) {
       toast("서버에 연결하지 못해 브라우저 저장본을 불러왔어요");
     }
   }
-  return loadLocal() || JSON.parse(JSON.stringify(DEFAULT_DATA));
+  return normalize(loadLocal());
 }
 
 let saveTimer;
@@ -75,15 +87,76 @@ window.addEventListener("pagehide", () => {
 const CHECK_SVG = '<svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function render() {
-  $title.textContent = data.title;
-  $date.value = data.date || "";
-  $sections.innerHTML = "";
-  data.sections.forEach((sec, si) => $sections.appendChild(renderSection(sec, si)));
+  $pages.innerHTML = "";
+  data.pages.forEach((page, pi) => $pages.appendChild(renderPage(page, pi)));
   document.getElementById("hideDone").textContent = data.hideDone ? "완료 보이기" : "완료 숨기기";
   updateProgress();
 }
 
-function renderSection(sec, si) {
+// 제목 + 날짜 + 섹션들 한 묶음
+function renderPage(page, pi) {
+  const el = document.createElement("div");
+  el.className = "page";
+
+  const head = document.createElement("div");
+  head.className = "page-head";
+  const h = document.createElement("h1");
+  h.className = "title";
+  h.contentEditable = "true";
+  h.spellcheck = false;
+  h.textContent = page.title;
+  h.addEventListener("input", () => { page.title = h.innerText.trim(); save(); });
+  h.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); h.blur(); } });
+  h.addEventListener("beforeinput", e => { if (e.inputType === "insertParagraph") { e.preventDefault(); h.blur(); } });
+  const del = document.createElement("button");
+  del.className = "btn del-section";
+  del.textContent = "삭제";
+  del.addEventListener("click", () => {
+    if (!confirmDeletePage(page)) return;
+    data.pages.splice(pi, 1);
+    if (data.pages.length === 0) data.pages.push(makePage("할 일 목록"));
+    save(); render();
+  });
+  head.append(h, del);
+
+  const dateRow = document.createElement("div");
+  dateRow.className = "date";
+  const dateInput = document.createElement("input");
+  dateInput.type = "date";
+  dateInput.value = page.date || "";
+  dateInput.addEventListener("change", () => { page.date = dateInput.value; save(); });
+  const prog = document.createElement("span");
+  prog.className = "progress";
+  page._prog = prog;
+  dateRow.append("📅 ", dateInput, prog);
+
+  const secs = document.createElement("div");
+  page.sections.forEach((sec, si) => secs.appendChild(renderSection(page, sec, si)));
+
+  const addSub = document.createElement("button");
+  addSub.className = "add-item";
+  addSub.textContent = "+ 소제목 추가";
+  addSub.addEventListener("click", () => {
+    page.sections.push({ title: "", items: [{ text: "", done: false }] });
+    save(); render();
+    const heads = $pages.querySelectorAll(".page")[pi].querySelectorAll(".section-title");
+    heads[heads.length - 1].focus();
+  });
+
+  el.append(head, dateRow, secs, addSub);
+  return el;
+}
+
+function confirmDeletePage(page) {
+  const hasText = page.title.trim() || page.sections.some(s => s.title.trim() || s.items.some(i => i.text.trim()));
+  if (!hasText || page._armed) return true;
+  page._armed = true;
+  toast("한 번 더 누르면 제목·날짜까지 통째로 삭제돼요");
+  setTimeout(() => { page._armed = false; }, 2500);
+  return false;
+}
+
+function renderSection(page, sec, si) {
   const el = document.createElement("div");
   el.className = "section";
 
@@ -96,7 +169,7 @@ function renderSection(sec, si) {
   h.textContent = sec.title;
   h.addEventListener("input", () => { sec.title = h.innerText.trim(); save(); });
   const goFirstItem = () => {
-    if (sec.items.length === 0) { sec.items.push({ text: "", done: false }); rerenderSection(el, sec, si); }
+    if (sec.items.length === 0) { sec.items.push({ text: "", done: false }); rerenderSection(el, page, sec, si); }
     focusItem(el, 0);
   };
   h.addEventListener("keydown", e => {
@@ -107,23 +180,23 @@ function renderSection(sec, si) {
   });
   const del = document.createElement("button");
   del.className = "btn del-section";
-  del.textContent = "섹션 삭제";
+  del.textContent = "소제목 삭제";
   del.addEventListener("click", () => {
     if (!confirmDelete(sec)) return;
-    data.sections.splice(si, 1); save(); render();
+    page.sections.splice(si, 1); save(); render();
   });
   head.append(h, del);
 
   const ul = document.createElement("ul");
   ul.className = "items";
-  sec.items.forEach((it, ii) => ul.appendChild(renderItem(sec, it, ii, el, si)));
+  sec.items.forEach((it, ii) => ul.appendChild(renderItem(page, sec, it, ii, el, si)));
 
   const add = document.createElement("button");
   add.className = "add-item";
   add.textContent = "+ 항목 추가";
   add.addEventListener("click", () => {
     sec.items.push({ text: "", done: false }); save();
-    rerenderSection(el, sec, si);
+    rerenderSection(el, page, sec, si);
     focusItem(el, sec.items.length - 1);
   });
 
@@ -140,7 +213,7 @@ function confirmDelete(sec) {
   return false;
 }
 
-function renderItem(sec, it, ii, secEl, si) {
+function renderItem(page, sec, it, ii, secEl, si) {
   const li = document.createElement("li");
   li.className = "item" + (it.done ? " done" : "");
   if (data.hideDone && it.done) li.style.display = "none";
@@ -166,12 +239,12 @@ function renderItem(sec, it, ii, secEl, si) {
     const t = (e.clipboardData || window.clipboardData).getData("text/plain");
     document.execCommand("insertText", false, t);
   });
-  tx.addEventListener("keydown", e => onItemKey(e, sec, ii, secEl, si, li, it, tx));
+  tx.addEventListener("keydown", e => onItemKey(e, page, sec, ii, secEl, si, li, it, tx));
   // 아이폰 키보드: 한글 입력 중 Return 은 keydown 으로 안 잡힐 때가 있어서 여기서도 처리
   tx.addEventListener("beforeinput", e => {
     if (e.inputType === "insertParagraph") {
       e.preventDefault();
-      enterNewItem(sec, ii, secEl, si, tx, it);
+      enterNewItem(page, sec, ii, secEl, si, tx, it);
     }
   });
 
@@ -186,14 +259,14 @@ function toggle(li, it) {
   save();
 }
 
-function onItemKey(e, sec, ii, secEl, si, li, it, tx) {
+function onItemKey(e, page, sec, ii, secEl, si, li, it, tx) {
   if (e.isComposing) return; // 한글 조합 중 Enter 무시
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault(); toggle(li, it); return;
   }
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
-    enterNewItem(sec, ii, secEl, si, tx, it);
+    enterNewItem(page, sec, ii, secEl, si, tx, it);
     return;
   }
   if (e.key === "Backspace" && caretAtStart(tx)) {
@@ -204,11 +277,11 @@ function onItemKey(e, sec, ii, secEl, si, li, it, tx) {
       // 앞 항목과 합치기
       sec.items[ii - 1].text += it.text;
       sec.items.splice(ii, 1);
-      save(); rerenderSection(secEl, sec, si);
+      save(); rerenderSection(secEl, page, sec, si);
       focusItem(secEl, ii - 1, prevLen);
     } else {
       sec.items.splice(0, 1);
-      save(); rerenderSection(secEl, sec, si);
+      save(); rerenderSection(secEl, page, sec, si);
       if (sec.items.length) focusItem(secEl, 0, 0);
     }
     return;
@@ -222,17 +295,17 @@ function onItemKey(e, sec, ii, secEl, si, li, it, tx) {
 }
 
 // 커서 뒤 글자는 새 항목으로 넘김 (메모장처럼)
-function enterNewItem(sec, ii, secEl, si, tx, it) {
+function enterNewItem(page, sec, ii, secEl, si, tx, it) {
   const { before, after } = splitAtCaret(tx);
   it.text = before;
   sec.items.splice(ii + 1, 0, { text: after, done: false });
   save();
-  rerenderSection(secEl, sec, si);
+  rerenderSection(secEl, page, sec, si);
   focusItem(secEl, ii + 1, 0);
 }
 
-function rerenderSection(secEl, sec, si) {
-  const fresh = renderSection(sec, si);
+function rerenderSection(secEl, page, sec, si) {
+  const fresh = renderSection(page, sec, si);
   secEl.replaceWith(fresh);
   // 같은 객체를 계속 가리키도록 secEl 참조 갱신
   secEl.__fresh = fresh;
@@ -300,9 +373,12 @@ function caretOnLastLine(el) {
 
 /* ---------- 진행률 / 기타 ---------- */
 function updateProgress() {
-  const all = data.sections.flatMap(s => s.items).filter(i => i.text.trim());
-  const done = all.filter(i => i.done).length;
-  document.getElementById("progress").textContent = all.length ? `완료 ${done} / ${all.length}` : "";
+  data.pages.forEach(page => {
+    if (!page._prog) return;
+    const all = page.sections.flatMap(s => s.items).filter(i => i.text.trim());
+    const done = all.filter(i => i.done).length;
+    page._prog.textContent = all.length ? `완료 ${done} / ${all.length}` : "";
+  });
 }
 function toast(msg) {
   const t = document.getElementById("toast");
@@ -310,16 +386,14 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1600);
 }
 
-$title.addEventListener("input", () => { data.title = $title.innerText.trim(); save(); });
-$title.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $title.blur(); } });
-$title.addEventListener("beforeinput", e => { if (e.inputType === "insertParagraph") { e.preventDefault(); $title.blur(); } });
-$date.addEventListener("change", () => { data.date = $date.value; save(); });
-
+// 섹션 추가 = 제목 + 날짜(오늘) + 항목을 통째로 새로 추가
 document.getElementById("addSection").addEventListener("click", () => {
-  data.sections.push({ title: "", items: [{ text: "", done: false }] });
+  data.pages.push(makePage(""));
   save(); render();
-  const heads = document.querySelectorAll(".section-title");
-  heads[heads.length - 1].focus();
+  const titles = $pages.querySelectorAll(".page-head .title");
+  const t = titles[titles.length - 1];
+  t.scrollIntoView({ block: "center" });
+  t.focus();
 });
 
 document.getElementById("hideDone").addEventListener("click", () => {
@@ -327,11 +401,14 @@ document.getElementById("hideDone").addEventListener("click", () => {
 });
 
 document.getElementById("copyMd").addEventListener("click", async () => {
-  let md = `# ${data.title}\n\n📅 ${data.date || ""}\n\n`;
-  data.sections.forEach(s => {
-    md += `## ${s.title}\n\n`;
-    s.items.filter(i => i.text.trim()).forEach(i => { md += `- [${i.done ? "x" : " "}] ${i.text}\n`; });
-    md += "\n";
+  let md = "";
+  data.pages.forEach(p => {
+    md += `# ${p.title}\n\n📅 ${p.date || ""}\n\n`;
+    p.sections.forEach(s => {
+      md += `## ${s.title}\n\n`;
+      s.items.filter(i => i.text.trim()).forEach(i => { md += `- [${i.done ? "x" : " "}] ${i.text}\n`; });
+      md += "\n";
+    });
   });
   try { await navigator.clipboard.writeText(md.trim() + "\n"); toast("마크다운으로 복사했어요"); }
   catch (e) {
